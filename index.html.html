@@ -1,0 +1,2353 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Portal de Gestión y Control de Trabajos | ANDREU Administración</title>
+    <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%230f2942'/%3E%3Cpath d='M18 46L32 16L46 46H38L32 32L26 46H18Z' fill='%230d9488'/%3E%3Ccircle cx='32' cy='43' r='3.5' fill='%23ffffff'/%3E%3C/svg%3E">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Firebase Compat SDK v10 (máxima compatibilidad local, GitHub Pages, Vercel y Preview) -->
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+    <!-- SheetJS para exportación Excel (.xlsx) -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        navy: { 900: '#0a1c2e', 800: '#0f2942', 700: '#173b5e', 600: '#1e4d7a' },
+                        teal: { 600: '#0d9488', 500: '#14b8a6', 50: '#f0fdfa' }
+                    }
+                }
+            }
+        };
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; }
+        .custom-scrollbar::-webkit-scrollbar { width: 6px; height: 6px; }
+        .custom-scrollbar::-webkit-scrollbar-track { background: #f1f5f9; }
+        .custom-scrollbar::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 9999px; }
+        .custom-scrollbar::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+
+        /* Estilos exclusivos para impresión / exportación PDF institucional */
+        @media print {
+            body * { visibility: hidden; }
+            #print-report-container, #print-report-container * { visibility: visible; }
+            #print-report-container {
+                position: absolute;
+                left: 0;
+                top: 0;
+                width: 100%;
+                background: white !important;
+                padding: 0 !important;
+                margin: 0 !important;
+            }
+            .no-print { display: none !important; }
+            @page { size: landscape; margin: 12mm; }
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Contenedor Notificaciones Toast -->
+    <div id="toast-container" class="fixed bottom-4 right-4 z-[100] flex flex-col gap-2 max-w-sm w-full pointer-events-none px-4 sm:px-0"></div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 0: FICHA COMPARTIDA DIRECTA (?tarea=ID&data=...)                 -->
+    <!-- ===================================================================== -->
+    <div id="shared-task-view" class="hidden min-h-screen bg-slate-100 flex-col">
+        <header class="bg-[#0f2942] text-white shadow-lg border-b border-teal-500/30">
+            <div class="max-w-5xl mx-auto px-4 py-4 flex flex-wrap items-center justify-between gap-4">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-teal-600/20 border border-teal-400/40 flex items-center justify-center">
+                        <svg class="w-6 h-6 text-teal-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="font-extrabold tracking-tight text-lg">ANDREU</span>
+                            <span class="text-xs px-2 py-0.5 rounded-full bg-teal-600/30 text-teal-200 border border-teal-400/30 font-medium">Ficha Técnica Compartida</span>
+                        </div>
+                        <p class="text-xs text-slate-300">Asesoría y Administración Limitada • RUT 77.729.716-3</p>
+                    </div>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button onclick="copyCurrentSharedLink()" class="px-3.5 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow transition">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/></svg>
+                        Copiar Enlace Actualizado
+                    </button>
+                    <button onclick="exitSharedView()" class="px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition">
+                        Ir al Portal Principal
+                    </button>
+                </div>
+            </div>
+        </header>
+
+        <main class="max-w-5xl mx-auto w-full px-4 py-6 flex-1">
+            <div id="shared-task-content" class="bg-white rounded-2xl shadow-sm border border-slate-200 overflow-hidden"></div>
+        </main>
+
+        <footer class="bg-white border-t border-slate-200 py-4 text-center text-xs text-slate-500">
+            ANDREU Asesoría y Administración Limitada • Badajoz 100 Of. 523, Las Condes • RUT 77.729.716-3
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 1: PORTAL DE INICIO DE SESIÓN (LIMPIO Y PRIVADO)                -->
+    <!-- ===================================================================== -->
+    <div id="login-view" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-[#0a1c2e] via-[#0f2942] to-[#133854]">
+        <div class="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-slate-200/80 overflow-hidden">
+            <!-- Cabecera Institucional -->
+            <div class="bg-[#0f2942] px-7 py-7 text-white relative overflow-hidden">
+                <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-teal-500/10 blur-xl"></div>
+                <div class="relative flex items-center gap-3.5">
+                    <div class="w-12 h-12 rounded-2xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center shadow-lg shadow-teal-900/40 shrink-0">
+                        <svg class="w-7 h-7 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 class="text-xl font-extrabold tracking-tight leading-tight">ANDREU</h1>
+                        <p class="text-xs text-teal-300 font-medium">Asesoría y Administración Limitada</p>
+                        <p class="text-[11px] text-slate-300 mt-0.5">Control de Mantenciones y Obras</p>
+                    </div>
+                </div>
+                <!-- Indicador discreto de nube en Login -->
+                <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px]">
+                    <span class="text-slate-300">Base de datos sincronizada</span>
+                    <span id="login-cloud-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-200 font-medium">
+                        <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Conectando nube...
+                    </span>
+                </div>
+            </div>
+
+            <!-- Formulario de Inicio de Sesión -->
+            <form id="login-form" onsubmit="handleLogin(event)" class="p-7 space-y-5">
+                <div>
+                    <h2 class="text-lg font-bold text-slate-800">Acceso al Sistema</h2>
+                    <p class="text-xs text-slate-500 mt-0.5">Ingrese sus credenciales asignadas por Administración Andreu.</p>
+                </div>
+
+                <div id="login-error-box" class="hidden p-3 rounded-xl bg-red-50 border border-red-200 text-red-700 text-xs font-medium flex items-center gap-2">
+                    <svg class="w-4 h-4 shrink-0 text-red-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4m0 4h.01"/></svg>
+                    <span id="login-error-text">Usuario o contraseña incorrectos.</span>
+                </div>
+
+                <div>
+                    <label for="login-username" class="block text-xs font-semibold text-slate-700 mb-1.5">Usuario o Correo Electrónico</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+                        </span>
+                        <input id="login-username" type="text" required autocomplete="username" placeholder="Ej. admin o nombre@andreu.cl"
+                            class="w-full pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600 transition">
+                    </div>
+                </div>
+
+                <div>
+                    <label for="login-password" class="block text-xs font-semibold text-slate-700 mb-1.5">Contraseña</label>
+                    <div class="relative">
+                        <span class="absolute inset-y-0 left-0 pl-3.5 flex items-center text-slate-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0110 0v4"/></svg>
+                        </span>
+                        <input id="login-password" type="password" required autocomplete="current-password" placeholder="••••••••"
+                            class="w-full pl-10 pr-10 py-2.5 rounded-xl border border-slate-300 text-sm focus:outline-none focus:ring-2 focus:ring-teal-600 focus:border-teal-600 transition">
+                        <button type="button" onclick="togglePasswordVisibility('login-password', this)" aria-label="Mostrar contraseña"
+                            class="absolute inset-y-0 right-0 pr-3.5 flex items-center text-slate-400 hover:text-slate-600">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="flex items-center justify-between">
+                    <label class="inline-flex items-center gap-2 cursor-pointer select-none">
+                        <input id="login-remember" type="checkbox" checked class="w-4 h-4 rounded border-slate-300 text-teal-600 focus:ring-teal-500">
+                        <span class="text-xs text-slate-600">Mantener sesión iniciada</span>
+                    </label>
+                    <span class="text-[11px] text-slate-400">Acceso autorizado</span>
+                </div>
+
+                <button type="submit" class="w-full py-2.5 px-4 rounded-xl bg-[#0f2942] hover:bg-[#173b5e] text-white font-semibold text-sm shadow-md hover:shadow-lg transition flex items-center justify-center gap-2">
+                    <span>Ingresar al Portal</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M5 12h14m-7-7l7 7-7 7"/></svg>
+                </button>
+            </form>
+
+            <div class="bg-slate-50 px-7 py-3.5 border-t border-slate-200/80 text-center">
+                <p class="text-[11px] text-slate-500">Badajoz 100 Of. 523, Las Condes • RUT 77.729.716-3</p>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- VISTA 2: APLICACIÓN PRINCIPAL AUTENTICADA                             -->
+    <!-- ===================================================================== -->
+    <div id="app-view" class="hidden flex-col min-h-screen">
+        <!-- Barra Superior Institucional -->
+        <header class="bg-[#0f2942] text-white shadow-md sticky top-0 z-30 border-b border-teal-500/20 no-print">
+            <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+                <!-- Marca & Estado Nube -->
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-teal-500 to-teal-700 flex items-center justify-center shadow shrink-0">
+                        <svg class="w-6 h-6 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                            <path d="M3 21h18M5 21V7l7-4 7 4v14M9 21v-6h6v6"/>
+                        </svg>
+                    </div>
+                    <div>
+                        <div class="flex items-center gap-2 flex-wrap">
+                            <span class="font-extrabold text-base sm:text-lg tracking-tight">ANDREU</span>
+                            <span class="hidden sm:inline text-xs text-slate-300 font-normal">Asesoría y Administración Limitada</span>
+                            <span id="cloud-status-badge" title="Estado de sincronización con Firebase (matrizandreu)"
+                                class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-amber-500/20 text-amber-200 border border-amber-400/30">
+                                <span class="w-1.5 h-1.5 rounded-full bg-amber-400 animate-pulse"></span> Sincronizando...
+                            </span>
+                        </div>
+                        <p class="text-[11px] text-slate-300">Matriz de Control de Mantenciones y Obras</p>
+                    </div>
+                </div>
+
+                <!-- Botonera de Gestión y Usuario -->
+                <div class="flex items-center gap-2 flex-wrap">
+                    <button id="btn-manage-buildings" onclick="openBuildingsModal()"
+                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 21h18M5 21V7l7-4 7 4v14"/></svg>
+                        <span>Edificios (<span id="header-buildings-count">7</span>)</span>
+                    </button>
+
+                    <button id="btn-manage-users" onclick="openUsersModal()"
+                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+                        <span>Usuarios y Edificios</span>
+                    </button>
+
+                    <button onclick="openStampModal()"
+                        class="px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 text-white text-xs font-medium flex items-center gap-1.5 transition">
+                        <svg class="w-4 h-4 text-teal-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        <span>Timbre PDF</span>
+                    </button>
+
+                    <div class="h-6 w-px bg-white/15 hidden sm:block"></div>
+
+                    <!-- Perfil Usuario Activo -->
+                    <div class="flex items-center gap-2 pl-1">
+                        <div class="text-right hidden md:block">
+                            <p id="current-user-name" class="text-xs font-semibold leading-tight">Administrador General</p>
+                            <p id="current-user-role" class="text-[10px] text-teal-300">Acceso Global</p>
+                        </div>
+                        <button onclick="handleLogout()" title="Cerrar Sesión"
+                            class="p-2 rounded-xl bg-red-500/20 hover:bg-red-500/30 text-red-200 hover:text-white transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4M16 17l5-5-5-5M21 12H9"/></svg>
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </header>
+
+        <!-- Contenido Principal -->
+        <main class="max-w-7xl mx-auto w-full px-4 sm:px-6 py-6 flex-1 space-y-6 no-print">
+
+            <!-- KPIs Dinámicos -->
+            <section class="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-medium text-slate-500">Total Trabajos</p>
+                        <p id="kpi-total" class="text-2xl font-extrabold text-[#0f2942] mt-1">0</p>
+                        <p id="kpi-budget" class="text-[11px] text-slate-400 mt-0.5">Presupuesto: $0</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-slate-100 text-[#0f2942] flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2"/></svg>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-medium text-slate-500">Pendientes</p>
+                        <p id="kpi-pending" class="text-2xl font-extrabold text-amber-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Por iniciar / cotizar</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-medium text-slate-500">En Ejecución</p>
+                        <p id="kpi-progress" class="text-2xl font-extrabold text-sky-600 mt-1">0</p>
+                        <p class="text-[11px] text-slate-400 mt-0.5">Obras activas</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-sky-50 text-sky-600 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14.7 6.3a1 1 0 000 1.4l1.6 1.6a1 1 0 001.4 0l3.77-3.77a6 6 0 01-7.94 7.94l-6.91 6.91a2.12 2.12 0 01-3-3l6.91-6.91a6 6 0 017.94-7.94l-3.76 3.76z"/></svg>
+                    </div>
+                </div>
+
+                <div class="bg-white rounded-2xl p-4 shadow-sm border border-slate-200/80 flex items-center justify-between">
+                    <div>
+                        <p class="text-xs font-medium text-slate-500">Finalizados</p>
+                        <p id="kpi-completed" class="text-2xl font-extrabold text-teal-600 mt-1">0</p>
+                        <p id="kpi-rate" class="text-[11px] text-teal-600 font-medium mt-0.5">0% avance global</p>
+                    </div>
+                    <div class="w-11 h-11 rounded-xl bg-teal-50 text-teal-600 flex items-center justify-center">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M22 11.08V12a10 10 0 11-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/></svg>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Barra de Pestañas por Edificio + Acciones Principales -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 p-4 space-y-4">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-base font-bold text-[#0f2942]">Comunidades y Edificios Asignados</h2>
+                        <p id="selected-building-subtitle" class="text-xs text-slate-500">Visualizando todos los edificios habilitados</p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button id="btn-new-task" onclick="openTaskModal()"
+                            class="px-4 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                            <span>Nuevo Trabajo</span>
+                        </button>
+
+                        <button onclick="exportToExcel()"
+                            class="px-3.5 py-2.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><path d="M14 2v6h6M8 13h8M8 17h8"/></svg>
+                            <span>Excel (.xlsx)</span>
+                        </button>
+
+                        <button onclick="prepareAndPrintPDF()"
+                            class="px-3.5 py-2.5 rounded-xl bg-[#0f2942] hover:bg-[#173b5e] text-white text-xs font-semibold flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M6 9V2h12v7M6 18H4a2 2 0 01-2-2v-5a2 2 0 012-2h16a2 2 0 012 2v5a2 2 0 01-2 2h-2"/><rect x="6" y="14" width="12" height="8"/></svg>
+                            <span>Informe PDF</span>
+                        </button>
+
+                        <!-- Respaldo JSON -->
+                        <div class="inline-flex rounded-xl border border-slate-200 overflow-hidden">
+                            <button onclick="downloadBackupJSON()" title="Descargar respaldo JSON"
+                                class="px-3 py-2 bg-slate-50 hover:bg-slate-100 text-slate-700 text-xs font-medium flex items-center gap-1 transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M7 10l5 5 5-5M12 15V3"/></svg>
+                                <span>Respaldo</span>
+                            </button>
+                            <label title="Importar respaldo JSON"
+                                class="px-2.5 py-2 bg-slate-50 hover:bg-slate-100 text-slate-600 border-l border-slate-200 cursor-pointer flex items-center transition">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
+                                <input type="file" accept=".json" onchange="importBackupJSON(event)" class="hidden">
+                            </label>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Pestañas de Edificios -->
+                <div id="building-tabs" class="flex items-center gap-2 overflow-x-auto pb-1 custom-scrollbar"></div>
+
+                <!-- Filtros Combinados -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-2 border-t border-slate-100">
+                    <div class="relative lg:col-span-2">
+                        <span class="absolute inset-y-0 left-0 pl-3 flex items-center text-slate-400">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
+                        </span>
+                        <input id="filter-search" type="text" oninput="renderTasks()" placeholder="Buscar por trabajo, empresa, responsable o detalle..."
+                            class="w-full pl-9 pr-3 py-2 rounded-xl border border-slate-200 text-xs focus:outline-none focus:ring-2 focus:ring-teal-600">
+                    </div>
+
+                    <div>
+                        <select id="filter-status" onchange="renderTasks()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-600">
+                            <option value="ALL">Estado: Todos</option>
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En Ejecución">En Ejecución</option>
+                            <option value="Urgente">Urgente</option>
+                            <option value="Finalizado">Finalizado</option>
+                        </select>
+                    </div>
+
+                    <div class="flex gap-2">
+                        <select id="filter-priority" onchange="renderTasks()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-teal-600">
+                            <option value="ALL">Prioridad: Todas</option>
+                            <option value="Alta">Alta</option>
+                            <option value="Media">Media</option>
+                            <option value="Baja">Baja</option>
+                        </select>
+                        <button onclick="resetFilters()" title="Limpiar filtros"
+                            class="px-3 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium shrink-0">
+                            Limpiar
+                        </button>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Tabla / Matriz de Trabajos -->
+            <section class="bg-white rounded-2xl shadow-sm border border-slate-200/80 overflow-hidden">
+                <div class="overflow-x-auto custom-scrollbar">
+                    <table class="w-full text-left border-collapse">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold uppercase tracking-wider text-slate-600">
+                                <th class="py-3.5 px-4">Edificio / Comunidad</th>
+                                <th class="py-3.5 px-4">Trabajo / Requerimiento</th>
+                                <th class="py-3.5 px-4">Empresa / Responsable</th>
+                                <th class="py-3.5 px-4">Estado / Prioridad</th>
+                                <th class="py-3.5 px-4">Fechas / Monto</th>
+                                <th class="py-3.5 px-4 text-center">Evidencia</th>
+                                <th class="py-3.5 px-4 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="tasks-table-body" class="divide-y divide-slate-100 text-xs"></tbody>
+                    </table>
+                </div>
+                <div id="empty-tasks-state" class="hidden py-14 px-4 text-center">
+                    <div class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-400 mx-auto flex items-center justify-center mb-3">
+                        <svg class="w-6 h-6" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/></svg>
+                    </div>
+                    <p class="text-sm font-semibold text-slate-700">No se encontraron trabajos con los filtros actuales</p>
+                    <p class="text-xs text-slate-500 mt-1">Ajuste los filtros o cree un nuevo requerimiento de mantención.</p>
+                </div>
+            </section>
+        </main>
+
+        <!-- Pie de Página Institucional -->
+        <footer class="bg-white border-t border-slate-200 py-4 px-4 sm:px-6 no-print">
+            <div class="max-w-7xl mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+                <p class="font-semibold text-[#0f2942]">ANDREU Asesoría y Administración Limitada • RUT 77.729.716-3</p>
+                <p>Badajoz 100 Of. 523, Las Condes, Santiago • Sistema Centralizado de Gestión</p>
+            </div>
+        </footer>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- CONTENEDOR OCULTO DE IMPRESIÓN / PDF INSTITUCIONAL CON TIMBRE         -->
+    <!-- ===================================================================== -->
+    <div id="print-report-container" class="hidden"></div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 1: CREAR / EDITAR TRABAJO                                       -->
+    <!-- ===================================================================== -->
+    <div id="task-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-[#0f2942] text-white px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 id="task-modal-title" class="text-base font-bold">Nuevo Trabajo de Mantención</h3>
+                    <p class="text-xs text-teal-300">Complete la ficha técnica y adjunte fotografías de respaldo</p>
+                </div>
+                <button onclick="closeTaskModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <form id="task-form" onsubmit="saveTaskForm(event)" class="p-6 overflow-y-auto custom-scrollbar space-y-4 flex-1">
+                <input type="hidden" id="task-id">
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Edificio / Comunidad *</label>
+                        <select id="task-building" required class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none"></select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Título del Trabajo *</label>
+                        <input id="task-title" type="text" required placeholder="Ej. Mantención sala de bombas y red húmeda"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <div>
+                    <label class="block text-xs font-semibold text-slate-700 mb-1">Descripción Técnica y Alcance</label>
+                    <textarea id="task-description" rows="3" placeholder="Detalle las labores a ejecutar, observaciones técnicas o acuerdos..."
+                        class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none"></textarea>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Estado *</label>
+                        <select id="task-status" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                            <option value="Pendiente">Pendiente</option>
+                            <option value="En Ejecución">En Ejecución</option>
+                            <option value="Urgente">Urgente</option>
+                            <option value="Finalizado">Finalizado</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Prioridad *</label>
+                        <select id="task-priority" class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs bg-white focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                            <option value="Alta">Alta</option>
+                            <option value="Media" selected>Media</option>
+                            <option value="Baja">Baja</option>
+                        </select>
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Presupuesto / Costo (CLP)</label>
+                        <input id="task-cost" type="number" min="0" step="1000" placeholder="0"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Empresa Ejecutora / Proveedor</label>
+                        <input id="task-company" type="text" placeholder="Ej. Ingeniería Hidráulica SpA"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Responsable / Supervisor</label>
+                        <input id="task-responsible" type="text" placeholder="Ej. Mayordomo / Supervisor Andreu"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha Inicio / Solicitud</label>
+                        <input id="task-start-date" type="date"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                    <div>
+                        <label class="block text-xs font-semibold text-slate-700 mb-1">Fecha Término Estimada / Real</label>
+                        <input id="task-end-date" type="date"
+                            class="w-full px-3 py-2.5 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                    </div>
+                </div>
+
+                <!-- Fotografías de Avance -->
+                <div class="pt-2 border-t border-slate-100">
+                    <div class="flex items-center justify-between mb-2">
+                        <label class="text-xs font-semibold text-slate-700">Fotografías de Avance / Evidencia (Compresión automática)</label>
+                        <label class="px-3 py-1.5 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
+                            <span>Subir Fotos</span>
+                            <input type="file" accept="image/*" multiple onchange="handleTaskPhotosUpload(event)" class="hidden">
+                        </label>
+                    </div>
+                    <div id="task-photos-preview" class="grid grid-cols-2 sm:grid-cols-4 gap-3"></div>
+                </div>
+
+                <!-- Bitácora de Comentarios -->
+                <div class="pt-2 border-t border-slate-100">
+                    <label class="block text-xs font-semibold text-slate-700 mb-2">Bitácora de Seguimiento</label>
+                    <div id="task-comments-list" class="space-y-2 max-h-36 overflow-y-auto custom-scrollbar mb-2"></div>
+                    <div class="flex gap-2">
+                        <input id="task-new-comment" type="text" placeholder="Agregar nota de avance o gestión..."
+                            class="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-teal-600 focus:outline-none">
+                        <button type="button" onclick="addCommentInModal()"
+                            class="px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-xs font-semibold transition">
+                            Añadir Nota
+                        </button>
+                    </div>
+                </div>
+
+                <div class="pt-4 border-t border-slate-200 flex items-center justify-end gap-2">
+                    <button type="button" onclick="closeTaskModal()" class="px-4 py-2.5 rounded-xl border border-slate-300 text-slate-700 text-xs font-semibold hover:bg-slate-50">
+                        Cancelar
+                    </button>
+                    <button type="submit" class="px-5 py-2.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold shadow-sm">
+                        Guardar Trabajo
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 2: GESTIÓN DE EDIFICIOS (7 COMUNIDADES)                         -->
+    <!-- ===================================================================== -->
+    <div id="buildings-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-3xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div class="bg-[#0f2942] text-white px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold">Comunidades y Edificios Administrados</h3>
+                    <p class="text-xs text-teal-300">Gestione nombre, dirección y RUT de cada comunidad</p>
+                </div>
+                <button onclick="closeBuildingsModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto custom-scrollbar space-y-5 flex-1">
+                <!-- Formulario Agregar/Editar Edificio -->
+                <form id="building-form" onsubmit="saveBuildingForm(event)" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-3">
+                    <input type="hidden" id="building-edit-id">
+                    <p id="building-form-title" class="text-xs font-bold text-[#0f2942]">Agregar Nuevo Edificio</p>
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nombre Edificio *</label>
+                            <input id="building-name" type="text" required placeholder="Ej. Edificio Activa Blanco Viel"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Dirección / Comuna *</label>
+                            <input id="building-address" type="text" required placeholder="Ej. Ventura Blanco Viel 1377, San Miguel"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">RUT Comunidad</label>
+                            <input id="building-rut" type="text" placeholder="Ej. 53.332.730-3"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                    </div>
+                    <div class="flex justify-end gap-2">
+                        <button type="button" onclick="resetBuildingForm()" class="px-3 py-1.5 rounded-xl border border-slate-300 text-xs text-slate-600 bg-white">Limpiar</button>
+                        <button type="submit" class="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold">Guardar Edificio</button>
+                    </div>
+                </form>
+
+                <!-- Listado de Edificios -->
+                <div id="buildings-list-container" class="divide-y divide-slate-200 border border-slate-200 rounded-2xl overflow-hidden"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 3: USUARIOS Y ASIGNACIÓN GRANULAR DE EDIFICIOS                  -->
+    <!-- ===================================================================== -->
+    <div id="users-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4 overflow-y-auto">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-4xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div class="bg-[#0f2942] text-white px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold">Gestión de Usuarios y Asignación de Edificios</h3>
+                    <p class="text-xs text-teal-300">Cree cuentas, defina claves, roles y asigne edificios específicos por usuario</p>
+                </div>
+                <button onclick="closeUsersModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-6 overflow-y-auto custom-scrollbar space-y-6 flex-1">
+                <!-- Formulario Crear / Editar Usuario -->
+                <form id="user-form" onsubmit="saveUserForm(event)" class="bg-slate-50 p-4 rounded-2xl border border-slate-200 space-y-4">
+                    <input type="hidden" id="user-edit-id">
+                    <div class="flex items-center justify-between">
+                        <p id="user-form-title" class="text-xs font-bold text-[#0f2942]">Crear Nuevo Usuario y Asignar Edificios</p>
+                        <button type="button" onclick="resetUserForm()" class="text-xs text-teal-700 hover:underline font-medium">Nuevo usuario</button>
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Nombre Completo *</label>
+                            <input id="user-fullname" type="text" required placeholder="Ej. Camila Rojas"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Usuario o Correo *</label>
+                            <input id="user-username" type="text" required placeholder="Ej. crojas@andreu.cl"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Contraseña *</label>
+                            <input id="user-password" type="text" required placeholder="Clave de acceso"
+                                class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                        </div>
+                        <div>
+                            <label class="block text-[11px] font-semibold text-slate-600 mb-1">Perfil / Rol *</label>
+                            <select id="user-role" class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                                <option value="Administrador General">Administrador General</option>
+                                <option value="Supervisor / Gestor" selected>Supervisor / Gestor</option>
+                                <option value="Comité / Solo Lectura">Comité / Solo Lectura</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <!-- Asignación de Edificios -->
+                    <div class="bg-white p-3.5 rounded-xl border border-slate-200 space-y-2.5">
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                            <span class="text-xs font-bold text-slate-700">Asignación de Edificios:</span>
+                            <label class="inline-flex items-center gap-2 cursor-pointer">
+                                <input id="user-global-access" type="checkbox" onchange="toggleUserBuildingsCheckboxes()" class="w-4 h-4 rounded text-teal-600">
+                                <span class="text-xs font-semibold text-teal-700">Acceso Global (Todos los edificios)</span>
+                            </label>
+                        </div>
+                        <div id="user-buildings-checkboxes" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 pt-1"></div>
+                    </div>
+
+                    <div class="flex items-center justify-between">
+                        <label class="inline-flex items-center gap-2 cursor-pointer">
+                            <input id="user-active" type="checkbox" checked class="w-4 h-4 rounded text-teal-600">
+                            <span class="text-xs text-slate-700 font-medium">Usuario Activo</span>
+                        </label>
+                        <button type="submit" class="px-5 py-2 rounded-xl bg-[#0f2942] hover:bg-[#173b5e] text-white text-xs font-semibold shadow-sm">
+                            Guardar Usuario y Permisos
+                        </button>
+                    </div>
+                </form>
+
+                <!-- Tabla de Usuarios -->
+                <div class="border border-slate-200 rounded-2xl overflow-hidden">
+                    <table class="w-full text-left border-collapse text-xs">
+                        <thead>
+                            <tr class="bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-slate-600 uppercase">
+                                <th class="py-3 px-4">Usuario</th>
+                                <th class="py-3 px-4">Rol</th>
+                                <th class="py-3 px-4">Edificios Asignados</th>
+                                <th class="py-3 px-4">Estado</th>
+                                <th class="py-3 px-4 text-right">Acciones</th>
+                            </tr>
+                        </thead>
+                        <tbody id="users-table-body" class="divide-y divide-slate-100"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- MODAL 4: CONFIGURACIÓN TIMBRE INSTITUCIONAL PDF                       -->
+    <!-- ===================================================================== -->
+    <div id="stamp-modal" class="fixed inset-0 z-50 hidden bg-slate-900/60 backdrop-blur-xs items-center justify-center p-4">
+        <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+            <div class="bg-[#0f2942] text-white px-6 py-4 flex items-center justify-between">
+                <div>
+                    <h3 class="text-base font-bold">Timbre Oficial Institucional PDF</h3>
+                    <p class="text-xs text-teal-300">Sello corporativo exclusivo de Administración Andreu</p>
+                </div>
+                <button onclick="closeStampModal()" class="p-1.5 rounded-lg hover:bg-white/10 text-slate-300 hover:text-white">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+                </button>
+            </div>
+
+            <div class="p-6 space-y-4">
+                <div class="flex items-center justify-between bg-slate-50 p-3.5 rounded-xl border border-slate-200">
+                    <div>
+                        <p class="text-xs font-bold text-slate-800">Incluir Timbre Oficial en Informes PDF</p>
+                        <p class="text-[11px] text-slate-500">Se estampa automáticamente al pie del reporte</p>
+                    </div>
+                    <input id="stamp-enabled" type="checkbox" checked onchange="updateStampPreview()" class="w-4 h-4 rounded text-teal-600">
+                </div>
+
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Leyenda Superior</label>
+                        <input id="stamp-top-text" type="text" value="ADMINISTRACIÓN DE EDIFICIOS" oninput="updateStampPreview()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                    </div>
+                    <div>
+                        <label class="block text-[11px] font-semibold text-slate-600 mb-1">Leyenda Inferior / Estado</label>
+                        <input id="stamp-bottom-text" type="text" value="DOCUMENTO OFICIAL CONTROL INTERNO" oninput="updateStampPreview()"
+                            class="w-full px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                    </div>
+                </div>
+
+                <!-- Vista Previa del Timbre -->
+                <div class="bg-slate-50 rounded-2xl p-5 border border-dashed border-slate-300 flex flex-col items-center justify-center">
+                    <p class="text-[10px] uppercase tracking-wider text-slate-400 mb-3 font-semibold">Vista Previa del Timbre Institucional</p>
+                    <div id="stamp-preview-box"></div>
+                </div>
+
+                <div class="flex justify-end gap-2 pt-2">
+                    <button onclick="closeStampModal()" class="px-4 py-2 rounded-xl border border-slate-300 text-xs font-semibold text-slate-700">Cerrar</button>
+                    <button onclick="saveStampConfig()" class="px-4 py-2 rounded-xl bg-teal-600 hover:bg-teal-500 text-white text-xs font-semibold">Guardar Timbre</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- SCRIPT PRINCIPAL DE LÓGICA, FIREBASE Y RENDERIZADO                    -->
+    <!-- ===================================================================== -->
+    <script>
+        // =========================================================================
+        // 1. CONFIGURACIÓN FIREBASE PROYECTO: matrizandreu
+        // =========================================================================
+        const FIREBASE_CONFIG = {
+            apiKey: "AIzaSyB2vpb2fqrisnlHcoVNw1Y3TgVhydBcfJk",
+            authDomain: "matrizandreu.firebaseapp.com",
+            projectId: "matrizandreu",
+            storageBucket: "matrizandreu.firebasestorage.app",
+            messagingSenderId: "337470149282",
+            appId: "1:337470149282:web:ad3a425380f3bb5f0c3dfb",
+            measurementId: "G-FNH2K852N6"
+        };
+
+        const STORAGE_KEYS = {
+            BUILDINGS: 'andreu_v3_buildings',
+            TASKS: 'andreu_v3_tasks',
+            USERS: 'andreu_v3_users',
+            STAMP: 'andreu_v3_stamp',
+            SESSION: 'andreu_v3_session'
+        };
+
+        // =========================================================================
+        // 2. DATOS INICIALES (7 EDIFICIOS + USUARIOS + TAREAS DEMO)
+        // =========================================================================
+        const INITIAL_BUILDINGS = [
+            { id: 'edif-1', name: 'Edificio Concepto Style Ñuñoa', address: 'Ñuñoa, Santiago', rut: '' },
+            { id: 'edif-2', name: 'Edificio Nero', address: 'Providencia, Santiago', rut: '' },
+            { id: 'edif-3', name: 'Edificio Rodolfo Lenz 605', address: 'Rodolfo Lenz 605, Ñuñoa', rut: '' },
+            { id: 'edif-4', name: 'Edificio Dublé 3100', address: 'Dublé Almeyda 3100, Ñuñoa', rut: '' },
+            { id: 'edif-5', name: 'Edificio Exequiel Fernández 510', address: 'Exequiel Fernández 510, Ñuñoa', rut: '' },
+            { id: 'edif-6', name: 'Edificio Montt Plaza', address: 'Manuel Montt, Providencia', rut: '' },
+            { id: 'edif-7', name: 'Edificio Activa Blanco Viel', address: 'Ventura Blanco Viel 1377, San Miguel', rut: '53.332.730-3' }
+        ];
+
+        const INITIAL_USERS = [
+            {
+                id: 'usr-admin',
+                fullName: 'Administrador General Andreu',
+                username: 'admin',
+                password: 'Andreu2026',
+                role: 'Administrador General',
+                globalAccess: true,
+                buildingIds: INITIAL_BUILDINGS.map(b => b.id),
+                active: true
+            },
+            {
+                id: 'usr-sup1',
+                fullName: 'Supervisor Operaciones Ñuñoa',
+                username: 'supervisor',
+                password: 'Andreu2026',
+                role: 'Supervisor / Gestor',
+                globalAccess: false,
+                buildingIds: ['edif-1', 'edif-3', 'edif-4', 'edif-5'],
+                active: true
+            }
+        ];
+
+        const INITIAL_TASKS = [
+            {
+                id: 'TSK-1001',
+                buildingId: 'edif-7',
+                title: 'Revisión integral sistema de presurización y red húmeda',
+                description: 'Inspección técnica de bombas impulsadoras, tableros eléctricos de respaldo y certificación de gabinetes en pisos.',
+                status: 'En Ejecución',
+                priority: 'Alta',
+                cost: 1450000,
+                company: 'Hidrotec Ingeniería SpA',
+                responsible: 'Supervisor Operaciones',
+                startDate: '2026-12-01',
+                endDate: '2026-12-20',
+                photos: [],
+                comments: [
+                    { author: 'Administrador General Andreu', date: '2026-12-05 10:30', text: 'Visita técnica aprobada. Se programa prueba de presión.' }
+                ],
+                updatedAt: Date.now()
+            },
+            {
+                id: 'TSK-1002',
+                buildingId: 'edif-1',
+                title: 'Mantención preventiva ascensores torre principal',
+                description: 'Lubricación de guías, ajuste de puertas de piso y verificación de freno de emergencia.',
+                status: 'Finalizado',
+                priority: 'Alta',
+                cost: 890000,
+                company: 'Elevadores Chile Ltda.',
+                responsible: 'Mayordomo Edificio',
+                startDate: '2026-11-15',
+                endDate: '2026-11-28',
+                photos: [],
+                comments: [
+                    { author: 'Administrador General Andreu', date: '2026-11-28 16:15', text: 'Certificado mensual recepcionado conforme.' }
+                ],
+                updatedAt: Date.now() - 86400000
+            },
+            {
+                id: 'TSK-1003',
+                buildingId: 'edif-2',
+                title: 'Reparación impermeabilización terraza y jardineras',
+                description: 'Sellado con membrana poliuretánica en sector norte para evitar filtraciones hacia subterráneo -1.',
+                status: 'Pendiente',
+                priority: 'Urgente',
+                cost: 2150000,
+                company: 'Impermeabilizaciones Sur',
+                responsible: 'Administración Andreu',
+                startDate: '2026-12-16',
+                endDate: '2026-12-28',
+                photos: [],
+                comments: [],
+                updatedAt: Date.now() - 43200000
+            },
+            {
+                id: 'TSK-1004',
+                buildingId: 'edif-6',
+                title: 'Modernización iluminación LED áreas comunes y hall',
+                description: 'Recambio de luminarias halógenas por paneles LED de bajo consumo con sensores de movimiento.',
+                status: 'En Ejecución',
+                priority: 'Media',
+                cost: 680000,
+                company: 'ElectroMontt Servicios',
+                responsible: 'Supervisor Operaciones',
+                startDate: '2026-12-08',
+                endDate: '2026-12-19',
+                photos: [],
+                comments: [],
+                updatedAt: Date.now() - 21600000
+            }
+        ];
+
+        const DEFAULT_STAMP = {
+            enabled: true,
+            topText: 'ADMINISTRACIÓN DE EDIFICIOS',
+            bottomText: 'DOCUMENTO OFICIAL CONTROL INTERNO'
+        };
+
+        // =========================================================================
+        // 3. ESTADO EN MEMORIA DE LA APLICACIÓN
+        // =========================================================================
+        let state = {
+            buildings: [],
+            tasks: [],
+            users: [],
+            stamp: { ...DEFAULT_STAMP },
+            currentUser: null,
+            selectedBuildingId: 'ALL',
+            modalPhotos: [],
+            modalComments: [],
+            cloudReady: false,
+            db: null
+        };
+
+        // =========================================================================
+        // 4. UTILIDADES GENERALES Y TOASTS
+        // =========================================================================
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            if (!container) return;
+            const colors = {
+                success: 'bg-teal-700 text-white border-teal-500',
+                error: 'bg-red-700 text-white border-red-500',
+                warning: 'bg-amber-600 text-white border-amber-400',
+                info: 'bg-[#0f2942] text-white border-slate-600'
+            };
+            const el = document.createElement('div');
+            el.className = `pointer-events-auto px-4 py-3 rounded-xl shadow-lg border text-xs font-medium flex items-center justify-between gap-3 transition-all duration-300 ${colors[type] || colors.info}`;
+            el.innerHTML = `<span>${escapeHTML(message)}</span>`;
+            container.appendChild(el);
+            setTimeout(() => {
+                el.style.opacity = '0';
+                setTimeout(() => el.remove(), 300);
+            }, 3400);
+        }
+
+        function escapeHTML(str) {
+            if (str === null || str === undefined) return '';
+            return String(str)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function formatCLP(num) {
+            const val = Number(num) || 0;
+            return '$' + val.toLocaleString('es-CL');
+        }
+
+        function copyTextFallback(text) {
+            try {
+                const ta = document.createElement('textarea');
+                ta.value = text;
+                ta.style.position = 'fixed';
+                ta.style.opacity = '0';
+                document.body.appendChild(ta);
+                ta.select();
+                document.execCommand('copy');
+                document.body.removeChild(ta);
+                return true;
+            } catch (e) {
+                return false;
+            }
+        }
+
+        // =========================================================================
+        // 5. PERSISTENCIA LOCAL + SINCRONIZACIÓN FIREBASE COMPAT
+        // =========================================================================
+        function loadLocalData() {
+            try {
+                const savedBuildings = JSON.parse(localStorage.getItem(STORAGE_KEYS.BUILDINGS));
+                state.buildings = Array.isArray(savedBuildings) && savedBuildings.length ? savedBuildings : [...INITIAL_BUILDINGS];
+                // Asegurar que Edificio Activa Blanco Viel exista incluso en instalaciones previas
+                if (!state.buildings.some(b => b.id === 'edif-7' || b.name.toLowerCase().includes('blanco viel'))) {
+                    state.buildings.push(INITIAL_BUILDINGS[6]);
+                }
+            } catch (e) {
+                state.buildings = [...INITIAL_BUILDINGS];
+            }
+
+            try {
+                const savedTasks = JSON.parse(localStorage.getItem(STORAGE_KEYS.TASKS));
+                state.tasks = Array.isArray(savedTasks) ? savedTasks : [...INITIAL_TASKS];
+            } catch (e) {
+                state.tasks = [...INITIAL_TASKS];
+            }
+
+            try {
+                const savedUsers = JSON.parse(localStorage.getItem(STORAGE_KEYS.USERS));
+                state.users = Array.isArray(savedUsers) && savedUsers.length ? savedUsers : [...INITIAL_USERS];
+            } catch (e) {
+                state.users = [...INITIAL_USERS];
+            }
+
+            try {
+                const savedStamp = JSON.parse(localStorage.getItem(STORAGE_KEYS.STAMP));
+                state.stamp = savedStamp ? { ...DEFAULT_STAMP, ...savedStamp } : { ...DEFAULT_STAMP };
+            } catch (e) {
+                state.stamp = { ...DEFAULT_STAMP };
+            }
+
+            saveAllToLocalStorage();
+        }
+
+        function saveAllToLocalStorage() {
+            try {
+                localStorage.setItem(STORAGE_KEYS.BUILDINGS, JSON.stringify(state.buildings));
+                localStorage.setItem(STORAGE_KEYS.TASKS, JSON.stringify(state.tasks));
+                localStorage.setItem(STORAGE_KEYS.USERS, JSON.stringify(state.users));
+                localStorage.setItem(STORAGE_KEYS.STAMP, JSON.stringify(state.stamp));
+            } catch (e) {
+                console.warn('Advertencia guardando en localStorage:', e);
+            }
+        }
+
+        function updateCloudBadges(connected) {
+            state.cloudReady = connected;
+            const appBadge = document.getElementById('cloud-status-badge');
+            const loginBadge = document.getElementById('login-cloud-badge');
+
+            if (connected) {
+                if (appBadge) {
+                    appBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-teal-500/20 text-teal-200 border border-teal-400/30';
+                    appBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span> Nube Activa (matrizandreu)';
+                }
+                if (loginBadge) {
+                    loginBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-teal-500/20 text-teal-200 font-medium';
+                    loginBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span> Nube Conectada';
+                }
+            } else {
+                if (appBadge) {
+                    appBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-slate-600/40 text-slate-200 border border-slate-500/40';
+                    appBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span> Modo Local Respaldado';
+                }
+                if (loginBadge) {
+                    loginBadge.className = 'inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-slate-600/40 text-slate-200 font-medium';
+                    loginBadge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-slate-300"></span> Modo Local Listo';
+                }
+            }
+        }
+
+        function initFirebaseSync() {
+            try {
+                if (typeof firebase === 'undefined') {
+                    updateCloudBadges(false);
+                    return;
+                }
+                if (!firebase.apps.length) {
+                    firebase.initializeApp(FIREBASE_CONFIG);
+                }
+                const auth = firebase.auth();
+                const db = firebase.firestore();
+                state.db = db;
+
+                auth.signInAnonymously()
+                    .then(() => {
+                        updateCloudBadges(true);
+                        setupFirestoreListeners(db);
+                    })
+                    .catch((err) => {
+                        console.warn('Auth anónimo Firebase no habilitado o sin red, operando en local:', err);
+                        updateCloudBadges(false);
+                    });
+            } catch (err) {
+                console.warn('Error inicializando Firebase:', err);
+                updateCloudBadges(false);
+            }
+        }
+
+        function setupFirestoreListeners(db) {
+            const baseRef = db.collection('andreu_portal').doc('produccion');
+            const tasksCol = baseRef.collection('tasks');
+
+            // Escuchar metadatos (edificios, usuarios, timbre)
+            baseRef.onSnapshot((docSnap) => {
+                if (docSnap.exists) {
+                    const data = docSnap.data();
+                    if (Array.isArray(data.buildings) && data.buildings.length) {
+                        state.buildings = data.buildings;
+                    }
+                    if (Array.isArray(data.users) && data.users.length) {
+                        state.users = data.users;
+                    }
+                    if (data.stamp) {
+                        state.stamp = { ...DEFAULT_STAMP, ...data.stamp };
+                    }
+                    saveAllToLocalStorage();
+                    if (state.currentUser) {
+                        refreshAuthenticatedUI();
+                    }
+                } else {
+                    // Sembrar configuración inicial en Firebase si está vacío
+                    syncMetaToCloud();
+                }
+            }, (err) => console.warn('Listener meta:', err));
+
+            // Escuchar tareas en tiempo real
+            tasksCol.onSnapshot((querySnap) => {
+                if (!querySnap.empty) {
+                    const cloudTasks = [];
+                    querySnap.forEach(doc => cloudTasks.push(doc.data()));
+                    cloudTasks.sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0));
+                    state.tasks = cloudTasks;
+                    saveAllToLocalStorage();
+                    if (state.currentUser) {
+                        renderKPIs();
+                        renderTasks();
+                    }
+                    checkSharedTaskRoute();
+                } else if (state.tasks.length > 0) {
+                    // Sembrar tareas iniciales en nube si la colección está vacía
+                    state.tasks.forEach(t => syncTaskToCloud(t));
+                }
+            }, (err) => console.warn('Listener tasks:', err));
+        }
+
+        function syncMetaToCloud() {
+            if (!state.cloudReady || !state.db) return;
+            try {
+                state.db.collection('andreu_portal').doc('produccion').set({
+                    buildings: state.buildings,
+                    users: state.users,
+                    stamp: state.stamp,
+                    updatedAt: Date.now()
+                }, { merge: true });
+            } catch (e) {
+                console.warn('Error sincronizando metadatos:', e);
+            }
+        }
+
+        function syncTaskToCloud(task) {
+            if (!state.cloudReady || !state.db || !task) return;
+            try {
+                state.db.collection('andreu_portal').doc('produccion')
+                    .collection('tasks').doc(String(task.id)).set(task);
+            } catch (e) {
+                console.warn('Error sincronizando tarea:', e);
+            }
+        }
+
+        function deleteTaskFromCloud(taskId) {
+            if (!state.cloudReady || !state.db) return;
+            try {
+                state.db.collection('andreu_portal').doc('produccion')
+                    .collection('tasks').doc(String(taskId)).delete();
+            } catch (e) {
+                console.warn('Error eliminando tarea en nube:', e);
+            }
+        }
+
+        // =========================================================================
+        // 6. AUTENTICACIÓN Y CONTROL DE ACCESO POR USUARIO/EDIFICIO
+        // =========================================================================
+        function togglePasswordVisibility(inputId, btn) {
+            const input = document.getElementById(inputId);
+            if (!input) return;
+            input.type = input.type === 'password' ? 'text' : 'password';
+        }
+
+        function handleLogin(event) {
+            event.preventDefault();
+            const usernameInput = document.getElementById('login-username').value.trim().toLowerCase();
+            const passwordInput = document.getElementById('login-password').value;
+            const remember = document.getElementById('login-remember').checked;
+            const errorBox = document.getElementById('login-error-box');
+            const errorText = document.getElementById('login-error-text');
+
+            const matchedUser = state.users.find(u =>
+                u.username.trim().toLowerCase() === usernameInput && u.password === passwordInput
+            );
+
+            if (!matchedUser) {
+                errorText.textContent = 'Usuario o contraseña incorrectos.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            if (matchedUser.active === false) {
+                errorText.textContent = 'Esta cuenta se encuentra desactivada. Contacte al Administrador.';
+                errorBox.classList.remove('hidden');
+                return;
+            }
+
+            errorBox.classList.add('hidden');
+            state.currentUser = matchedUser;
+            state.selectedBuildingId = 'ALL';
+
+            if (remember) {
+                localStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ userId: matchedUser.id }));
+            } else {
+                sessionStorage.setItem(STORAGE_KEYS.SESSION, JSON.stringify({ userId: matchedUser.id }));
+            }
+
+            enterAuthenticatedApp();
+            showToast(`Bienvenido, ${matchedUser.fullName}`, 'success');
+        }
+
+        function restoreSavedSession() {
+            try {
+                const raw = localStorage.getItem(STORAGE_KEYS.SESSION) || sessionStorage.getItem(STORAGE_KEYS.SESSION);
+                if (!raw) return false;
+                const parsed = JSON.parse(raw);
+                const user = state.users.find(u => u.id === parsed.userId && u.active !== false);
+                if (user) {
+                    state.currentUser = user;
+                    return true;
+                }
+            } catch (e) {}
+            return false;
+        }
+
+        function handleLogout() {
+            state.currentUser = null;
+            localStorage.removeItem(STORAGE_KEYS.SESSION);
+            sessionStorage.removeItem(STORAGE_KEYS.SESSION);
+            document.getElementById('app-view').classList.add('hidden');
+            document.getElementById('app-view').classList.remove('flex');
+            document.getElementById('login-view').classList.remove('hidden');
+            document.getElementById('login-password').value = '';
+        }
+
+        function getAllowedBuildingsForCurrentUser() {
+            if (!state.currentUser) return [];
+            if (state.currentUser.globalAccess || state.currentUser.role === 'Administrador General') {
+                return state.buildings;
+            }
+            const allowedIds = Array.isArray(state.currentUser.buildingIds) ? state.currentUser.buildingIds : [];
+            return state.buildings.filter(b => allowedIds.includes(b.id));
+        }
+
+        function isReadOnlyUser() {
+            return state.currentUser && state.currentUser.role === 'Comité / Solo Lectura';
+        }
+
+        function isAdminUser() {
+            return state.currentUser && state.currentUser.role === 'Administrador General';
+        }
+
+        function enterAuthenticatedApp() {
+            document.getElementById('login-view').classList.add('hidden');
+            document.getElementById('shared-task-view').classList.add('hidden');
+            const appView = document.getElementById('app-view');
+            appView.classList.remove('hidden');
+            appView.classList.add('flex');
+            refreshAuthenticatedUI();
+        }
+
+        function refreshAuthenticatedUI() {
+            if (!state.currentUser) return;
+            // Refrescar referencia del usuario desde state.users por si fue editado en la nube
+            const freshUser = state.users.find(u => u.id === state.currentUser.id);
+            if (freshUser) state.currentUser = freshUser;
+
+            document.getElementById('current-user-name').textContent = state.currentUser.fullName;
+            const allowed = getAllowedBuildingsForCurrentUser();
+            document.getElementById('current-user-role').textContent =
+                `${state.currentUser.role} • ${state.currentUser.globalAccess ? 'Todos los edificios' : allowed.length + ' edificio(s)'}`;
+
+            document.getElementById('header-buildings-count').textContent = allowed.length;
+
+            // Control de visibilidad de botones según rol
+            const btnUsers = document.getElementById('btn-manage-users');
+            const btnBuildings = document.getElementById('btn-manage-buildings');
+            const btnNewTask = document.getElementById('btn-new-task');
+
+            if (btnUsers) btnUsers.classList.toggle('hidden', !isAdminUser());
+            if (btnBuildings) btnBuildings.classList.toggle('hidden', !isAdminUser());
+            if (btnNewTask) btnNewTask.classList.toggle('hidden', isReadOnlyUser());
+
+            renderBuildingTabs();
+            renderKPIs();
+            renderTasks();
+        }
+
+        // =========================================================================
+        // 7. RENDERIZADO DE PESTAÑAS, KPIs Y TABLA DE TRABAJOS
+        // =========================================================================
+        function renderBuildingTabs() {
+            const container = document.getElementById('building-tabs');
+            if (!container) return;
+            const allowedBuildings = getAllowedBuildingsForCurrentUser();
+            const allowedIds = new Set(allowedBuildings.map(b => b.id));
+
+            if (state.selectedBuildingId !== 'ALL' && !allowedIds.has(state.selectedBuildingId)) {
+                state.selectedBuildingId = 'ALL';
+            }
+
+            const totalVisibleTasks = state.tasks.filter(t => allowedIds.has(t.buildingId)).length;
+
+            let html = `
+                <button onclick="selectBuildingTab('ALL')"
+                    class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-2 border ${
+                        state.selectedBuildingId === 'ALL'
+                        ? 'bg-[#0f2942] text-white border-[#0f2942] shadow-xs'
+                        : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100'
+                    }">
+                    <span>Todos los Edificios</span>
+                    <span class="px-1.5 py-0.5 rounded-full text-[10px] ${state.selectedBuildingId === 'ALL' ? 'bg-teal-500 text-white' : 'bg-slate-200 text-slate-700'}">${totalVisibleTasks}</span>
+                </button>
+            `;
+
+            allowedBuildings.forEach(b => {
+                const count = state.tasks.filter(t => t.buildingId === b.id).length;
+                const active = state.selectedBuildingId === b.id;
+                html += `
+                    <button onclick="selectBuildingTab('${b.id}')"
+                        class="px-3.5 py-2 rounded-xl text-xs font-semibold whitespace-nowrap transition flex items-center gap-2 border ${
+                            active
+                            ? 'bg-teal-600 text-white border-teal-600 shadow-xs'
+                            : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                        }">
+                        <span>${escapeHTML(b.name)}</span>
+                        <span class="px-1.5 py-0.5 rounded-full text-[10px] ${active ? 'bg-white/25 text-white' : 'bg-slate-100 text-slate-600'}">${count}</span>
+                    </button>
+                `;
+            });
+
+            container.innerHTML = html;
+
+            const subtitle = document.getElementById('selected-building-subtitle');
+            if (subtitle) {
+                if (state.selectedBuildingId === 'ALL') {
+                    subtitle.textContent = `Mostrando ${allowedBuildings.length} comunidad(es) asignadas`;
+                } else {
+                    const b = allowedBuildings.find(x => x.id === state.selectedBuildingId);
+                    subtitle.textContent = b ? `${b.address}${b.rut ? ' • RUT ' + b.rut : ''}` : '';
+                }
+            }
+        }
+
+        function selectBuildingTab(buildingId) {
+            state.selectedBuildingId = buildingId;
+            renderBuildingTabs();
+            renderKPIs();
+            renderTasks();
+        }
+
+        function getFilteredTasks() {
+            const allowedIds = new Set(getAllowedBuildingsForCurrentUser().map(b => b.id));
+            const search = (document.getElementById('filter-search')?.value || '').trim().toLowerCase();
+            const status = document.getElementById('filter-status')?.value || 'ALL';
+            const priority = document.getElementById('filter-priority')?.value || 'ALL';
+
+            return state.tasks.filter(t => {
+                if (!allowedIds.has(t.buildingId)) return false;
+                if (state.selectedBuildingId !== 'ALL' && t.buildingId !== state.selectedBuildingId) return false;
+                if (status !== 'ALL' && t.status !== status) return false;
+                if (priority !== 'ALL' && t.priority !== priority) return false;
+                if (search) {
+                    const b = state.buildings.find(x => x.id === t.buildingId);
+                    const haystack = `${t.title} ${t.description} ${t.company} ${t.responsible} ${b ? b.name : ''}`.toLowerCase();
+                    if (!haystack.includes(search)) return false;
+                }
+                return true;
+            });
+        }
+
+        function renderKPIs() {
+            const allowedIds = new Set(getAllowedBuildingsForCurrentUser().map(b => b.id));
+            const scopedTasks = state.tasks.filter(t => {
+                if (!allowedIds.has(t.buildingId)) return false;
+                if (state.selectedBuildingId !== 'ALL' && t.buildingId !== state.selectedBuildingId) return false;
+                return true;
+            });
+
+            const total = scopedTasks.length;
+            const pending = scopedTasks.filter(t => t.status === 'Pendiente' || t.status === 'Urgente').length;
+            const progress = scopedTasks.filter(t => t.status === 'En Ejecución').length;
+            const completed = scopedTasks.filter(t => t.status === 'Finalizado').length;
+            const totalBudget = scopedTasks.reduce((acc, t) => acc + (Number(t.cost) || 0), 0);
+            const rate = total > 0 ? Math.round((completed / total) * 100) : 0;
+
+            document.getElementById('kpi-total').textContent = total;
+            document.getElementById('kpi-budget').textContent = `Presupuesto: ${formatCLP(totalBudget)}`;
+            document.getElementById('kpi-pending').textContent = pending;
+            document.getElementById('kpi-progress').textContent = progress;
+            document.getElementById('kpi-completed').textContent = completed;
+            document.getElementById('kpi-rate').textContent = `${rate}% avance global`;
+        }
+
+        function getStatusBadge(status) {
+            const map = {
+                'Pendiente': 'bg-amber-50 text-amber-700 border-amber-200',
+                'En Ejecución': 'bg-sky-50 text-sky-700 border-sky-200',
+                'Urgente': 'bg-red-50 text-red-700 border-red-200',
+                'Finalizado': 'bg-teal-50 text-teal-700 border-teal-200'
+            };
+            return `<span class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${map[status] || 'bg-slate-100 text-slate-700 border-slate-200'}">${escapeHTML(status)}</span>`;
+        }
+
+        function getPriorityBadge(priority) {
+            const map = {
+                'Alta': 'text-red-600 bg-red-50/70',
+                'Media': 'text-amber-700 bg-amber-50/70',
+                'Baja': 'text-slate-600 bg-slate-100'
+            };
+            return `<span class="inline-flex items-center px-2 py-0.5 rounded-md text-[10px] font-semibold ${map[priority] || 'text-slate-600 bg-slate-100'}">Prioridad ${escapeHTML(priority)}</span>`;
+        }
+
+        function renderTasks() {
+            const tbody = document.getElementById('tasks-table-body');
+            const emptyState = document.getElementById('empty-tasks-state');
+            if (!tbody) return;
+
+            const filtered = getFilteredTasks();
+            if (filtered.length === 0) {
+                tbody.innerHTML = '';
+                emptyState.classList.remove('hidden');
+                return;
+            }
+            emptyState.classList.add('hidden');
+
+            const readOnly = isReadOnlyUser();
+
+            tbody.innerHTML = filtered.map(task => {
+                const building = state.buildings.find(b => b.id === task.buildingId) || { name: 'Edificio', address: '', rut: '' };
+                const photosCount = Array.isArray(task.photos) ? task.photos.length : 0;
+                const commentsCount = Array.isArray(task.comments) ? task.comments.length : 0;
+
+                return `
+                    <tr class="hover:bg-slate-50/90 transition align-top">
+                        <td class="py-3.5 px-4 max-w-[200px]">
+                            <p class="font-bold text-[#0f2942] leading-snug">${escapeHTML(building.name)}</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">${escapeHTML(building.address)}</p>
+                            ${building.rut ? `<span class="inline-block mt-1 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-medium">RUT ${escapeHTML(building.rut)}</span>` : ''}
+                        </td>
+                        <td class="py-3.5 px-4 max-w-[290px]">
+                            <p class="font-semibold text-slate-800 leading-snug">${escapeHTML(task.title)}</p>
+                            <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${escapeHTML(task.description || 'Sin descripción adicional.')}</p>
+                            <span class="inline-block mt-1 text-[10px] text-slate-400 font-mono">${escapeHTML(task.id)}</span>
+                        </td>
+                        <td class="py-3.5 px-4">
+                            <p class="font-medium text-slate-700">${escapeHTML(task.company || 'Por definir')}</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Resp: ${escapeHTML(task.responsible || 'Administración')}</p>
+                        </td>
+                        <td class="py-3.5 px-4 space-y-1.5">
+                            <div>${getStatusBadge(task.status)}</div>
+                            <div>${getPriorityBadge(task.priority)}</div>
+                        </td>
+                        <td class="py-3.5 px-4 whitespace-nowrap">
+                            <p class="font-bold text-slate-800">${formatCLP(task.cost)}</p>
+                            <p class="text-[11px] text-slate-500 mt-0.5">Inicio: ${escapeHTML(task.startDate || '-')}</p>
+                            <p class="text-[11px] text-slate-500">Término: ${escapeHTML(task.endDate || '-')}</p>
+                        </td>
+                        <td class="py-3.5 px-4 text-center">
+                            <div class="inline-flex flex-col items-center gap-1">
+                                <span class="px-2 py-0.5 rounded-lg bg-slate-100 text-slate-700 text-[11px] font-medium">
+                                    📷 ${photosCount} foto(s)
+                                </span>
+                                <span class="text-[10px] text-slate-400">💬 ${commentsCount} nota(s)</span>
+                            </div>
+                        </td>
+                        <td class="py-3.5 px-4 text-right whitespace-nowrap">
+                            <div class="inline-flex items-center gap-1.5">
+                                <button onclick="shareTaskLink('${task.id}')" title="Copiar enlace compartible actualizado"
+                                    class="p-2 rounded-xl bg-teal-50 hover:bg-teal-100 text-teal-700 border border-teal-200 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.59 13.51l6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+                                </button>
+                                <button onclick="openTaskModal('${task.id}')" title="${readOnly ? 'Ver detalle' : 'Editar trabajo'}"
+                                    class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"/><path d="M18.5 2.5a2.121 2.121 0 013 3L12 15l-4 1 1-4 9.5-9.5z"/></svg>
+                                </button>
+                                ${!readOnly ? `
+                                <button onclick="deleteTask('${task.id}')" title="Eliminar trabajo"
+                                    class="p-2 rounded-xl bg-red-50 hover:bg-red-100 text-red-600 transition">
+                                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 6h18M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"/></svg>
+                                </button>` : ''}
+                            </div>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function resetFilters() {
+            document.getElementById('filter-search').value = '';
+            document.getElementById('filter-status').value = 'ALL';
+            document.getElementById('filter-priority').value = 'ALL';
+            renderTasks();
+        }
+
+        // =========================================================================
+        // 8. MODAL CRUD DE TRABAJOS, FOTOS COMPRIMIDAS Y COMENTARIOS
+        // =========================================================================
+        function openTaskModal(taskId = null) {
+            const modal = document.getElementById('task-modal');
+            const buildingSelect = document.getElementById('task-building');
+            const allowedBuildings = getAllowedBuildingsForCurrentUser();
+
+            buildingSelect.innerHTML = allowedBuildings.map(b =>
+                `<option value="${b.id}">${escapeHTML(b.name)}${b.rut ? ' (' + escapeHTML(b.rut) + ')' : ''}</option>`
+            ).join('');
+
+            if (taskId) {
+                const task = state.tasks.find(t => t.id === taskId);
+                if (!task) return;
+                document.getElementById('task-modal-title').textContent = isReadOnlyUser() ? 'Ficha del Trabajo' : 'Editar Trabajo de Mantención';
+                document.getElementById('task-id').value = task.id;
+                document.getElementById('task-building').value = task.buildingId;
+                document.getElementById('task-title').value = task.title;
+                document.getElementById('task-description').value = task.description || '';
+                document.getElementById('task-status').value = task.status;
+                document.getElementById('task-priority').value = task.priority;
+                document.getElementById('task-cost').value = task.cost || 0;
+                document.getElementById('task-company').value = task.company || '';
+                document.getElementById('task-responsible').value = task.responsible || '';
+                document.getElementById('task-start-date').value = task.startDate || '';
+                document.getElementById('task-end-date').value = task.endDate || '';
+                state.modalPhotos = Array.isArray(task.photos) ? [...task.photos] : [];
+                state.modalComments = Array.isArray(task.comments) ? [...task.comments] : [];
+            } else {
+                document.getElementById('task-modal-title').textContent = 'Nuevo Trabajo de Mantención';
+                document.getElementById('task-form').reset();
+                document.getElementById('task-id').value = '';
+                if (state.selectedBuildingId !== 'ALL') {
+                    buildingSelect.value = state.selectedBuildingId;
+                }
+                document.getElementById('task-start-date').value = new Date().toISOString().split('T')[0];
+                state.modalPhotos = [];
+                state.modalComments = [];
+            }
+
+            renderModalPhotos();
+            renderModalComments();
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeTaskModal() {
+            const modal = document.getElementById('task-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function compressImageToBase64(file, maxWidth = 900, quality = 0.72) {
+            return new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                reader.onload = (e) => {
+                    const img = new Image();
+                    img.onload = () => {
+                        const canvas = document.createElement('canvas');
+                        let width = img.width;
+                        let height = img.height;
+                        if (width > maxWidth) {
+                            height = Math.round((height * maxWidth) / width);
+                            width = maxWidth;
+                        }
+                        canvas.width = width;
+                        canvas.height = height;
+                        const ctx = canvas.getContext('2d');
+                        ctx.drawImage(img, 0, 0, width, height);
+                        resolve(canvas.toDataURL('image/jpeg', quality));
+                    };
+                    img.onerror = reject;
+                    img.src = e.target.result;
+                };
+                reader.onerror = reject;
+                reader.readAsDataURL(file);
+            });
+        }
+
+        async function handleTaskPhotosUpload(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            for (const file of files.slice(0, 6)) {
+                try {
+                    const compressed = await compressImageToBase64(file);
+                    state.modalPhotos.push(compressed);
+                } catch (err) {
+                    console.warn('No se pudo procesar imagen:', err);
+                }
+            }
+            event.target.value = '';
+            renderModalPhotos();
+            showToast('Fotografía(s) adjuntada(s) correctamente', 'success');
+        }
+
+        function removeModalPhoto(index) {
+            state.modalPhotos.splice(index, 1);
+            renderModalPhotos();
+        }
+
+        function renderModalPhotos() {
+            const container = document.getElementById('task-photos-preview');
+            if (!container) return;
+            if (state.modalPhotos.length === 0) {
+                container.innerHTML = `<p class="col-span-full text-[11px] text-slate-400 italic">Sin fotografías adjuntas.</p>`;
+                return;
+            }
+            container.innerHTML = state.modalPhotos.map((src, idx) => `
+                <div class="relative group rounded-xl overflow-hidden border border-slate-200 aspect-video bg-slate-100">
+                    <img src="${src}" alt="Evidencia ${idx + 1}" class="w-full h-full object-cover">
+                    <button type="button" onclick="removeModalPhoto(${idx})"
+                        class="absolute top-1.5 right-1.5 p-1 rounded-lg bg-red-600 text-white opacity-90 hover:opacity-100 text-[10px] font-bold">
+                        ✕
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        function addCommentInModal() {
+            const input = document.getElementById('task-new-comment');
+            const text = input.value.trim();
+            if (!text) return;
+            const now = new Date();
+            const stamp = `${now.toISOString().split('T')[0]} ${now.toTimeString().slice(0, 5)}`;
+            state.modalComments.push({
+                author: state.currentUser ? state.currentUser.fullName : 'Administración Andreu',
+                date: stamp,
+                text
+            });
+            input.value = '';
+            renderModalComments();
+        }
+
+        function renderModalComments() {
+            const list = document.getElementById('task-comments-list');
+            if (!list) return;
+            if (state.modalComments.length === 0) {
+                list.innerHTML = `<p class="text-[11px] text-slate-400 italic">No hay notas registradas en la bitácora.</p>`;
+                return;
+            }
+            list.innerHTML = state.modalComments.map(c => `
+                <div class="bg-slate-50 px-3 py-2 rounded-xl border border-slate-200/80 text-xs">
+                    <div class="flex items-center justify-between text-[10px] text-slate-500 mb-0.5">
+                        <span class="font-bold text-slate-700">${escapeHTML(c.author)}</span>
+                        <span>${escapeHTML(c.date)}</span>
+                    </div>
+                    <p class="text-slate-700">${escapeHTML(c.text)}</p>
+                </div>
+            `).join('');
+        }
+
+        function saveTaskForm(event) {
+            event.preventDefault();
+            if (isReadOnlyUser()) {
+                showToast('Su perfil es de solo lectura.', 'warning');
+                return;
+            }
+            const existingId = document.getElementById('task-id').value;
+            const taskObj = {
+                id: existingId || ('TSK-' + Math.floor(1000 + Math.random() * 9000)),
+                buildingId: document.getElementById('task-building').value,
+                title: document.getElementById('task-title').value.trim(),
+                description: document.getElementById('task-description').value.trim(),
+                status: document.getElementById('task-status').value,
+                priority: document.getElementById('task-priority').value,
+                cost: Number(document.getElementById('task-cost').value) || 0,
+                company: document.getElementById('task-company').value.trim(),
+                responsible: document.getElementById('task-responsible').value.trim(),
+                startDate: document.getElementById('task-start-date').value,
+                endDate: document.getElementById('task-end-date').value,
+                photos: [...state.modalPhotos],
+                comments: [...state.modalComments],
+                updatedAt: Date.now()
+            };
+
+            if (existingId) {
+                const idx = state.tasks.findIndex(t => t.id === existingId);
+                if (idx >= 0) state.tasks[idx] = taskObj;
+            } else {
+                state.tasks.unshift(taskObj);
+            }
+
+            saveAllToLocalStorage();
+            syncTaskToCloud(taskObj);
+            closeTaskModal();
+            renderBuildingTabs();
+            renderKPIs();
+            renderTasks();
+            showToast('Trabajo guardado y sincronizado', 'success');
+        }
+
+        function deleteTask(taskId) {
+            if (isReadOnlyUser()) return;
+            state.tasks = state.tasks.filter(t => t.id !== taskId);
+            saveAllToLocalStorage();
+            deleteTaskFromCloud(taskId);
+            renderBuildingTabs();
+            renderKPIs();
+            renderTasks();
+            showToast('Trabajo eliminado correctamente', 'info');
+        }
+
+        // =========================================================================
+        // 9. ENLACES COMPARTIBLES ACTUALIZADOS (?tarea=ID&data=...)
+        // =========================================================================
+        function encodeTaskPayload(task) {
+            try {
+                const building = state.buildings.find(b => b.id === task.buildingId) || {};
+                // Empaquetar sin fotos pesadas si excede longitud segura de URL
+                const slimTask = {
+                    ...task,
+                    buildingName: building.name || '',
+                    buildingAddress: building.address || '',
+                    buildingRut: building.rut || '',
+                    photos: (task.photos || []).slice(0, 1)
+                };
+                const json = JSON.stringify(slimTask);
+                return btoa(unescape(encodeURIComponent(json)));
+            } catch (e) {
+                return '';
+            }
+        }
+
+        function decodeTaskPayload(encoded) {
+            try {
+                const json = decodeURIComponent(escape(atob(encoded)));
+                return JSON.parse(json);
+            } catch (e) {
+                return null;
+            }
+        }
+
+        function buildShareableTaskURL(task) {
+            const url = new URL(window.location.href.split('?')[0]);
+            url.searchParams.set('tarea', task.id);
+            url.searchParams.set('v', String(task.updatedAt || Date.now()));
+            const payload = encodeTaskPayload(task);
+            if (payload && payload.length < 6000) {
+                url.searchParams.set('data', payload);
+            }
+            return url.toString();
+        }
+
+        function shareTaskLink(taskId) {
+            const task = state.tasks.find(t => t.id === taskId);
+            if (!task) return;
+            const shareUrl = buildShareableTaskURL(task);
+            if (copyTextFallback(shareUrl)) {
+                showToast('Enlace actualizado copiado al portapapeles', 'success');
+            } else {
+                showToast('Enlace generado: ' + shareUrl, 'info');
+            }
+        }
+
+        function checkSharedTaskRoute() {
+            const params = new URLSearchParams(window.location.search);
+            const taskId = params.get('tarea');
+            if (!taskId) return false;
+
+            const encoded = params.get('data');
+            const liveTask = state.tasks.find(t => t.id === taskId);
+            const decodedTask = encoded ? decodeTaskPayload(encoded) : null;
+            const task = liveTask || decodedTask;
+
+            if (!task) return false;
+
+            document.getElementById('login-view').classList.add('hidden');
+            document.getElementById('app-view').classList.add('hidden');
+            const sharedView = document.getElementById('shared-task-view');
+            sharedView.classList.remove('hidden');
+            sharedView.classList.add('flex');
+
+            renderSharedTaskCard(task);
+            return true;
+        }
+
+        function renderSharedTaskCard(task) {
+            const building = state.buildings.find(b => b.id === task.buildingId) || {
+                name: task.buildingName || 'Comunidad Administrada',
+                address: task.buildingAddress || '',
+                rut: task.buildingRut || ''
+            };
+
+            const photosHtml = (task.photos && task.photos.length)
+                ? `<div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-4">${task.photos.map(src => `<img src="${src}" class="rounded-xl border border-slate-200 max-h-64 w-full object-cover">`).join('')}</div>`
+                : '';
+
+            const commentsHtml = (task.comments && task.comments.length)
+                ? task.comments.map(c => `
+                    <div class="bg-slate-50 p-3 rounded-xl border border-slate-200 text-xs">
+                        <div class="flex justify-between text-[11px] text-slate-500 mb-1">
+                            <span class="font-bold text-slate-700">${escapeHTML(c.author)}</span>
+                            <span>${escapeHTML(c.date)}</span>
+                        </div>
+                        <p class="text-slate-700">${escapeHTML(c.text)}</p>
+                    </div>`).join('')
+                : '<p class="text-xs text-slate-400 italic">Sin observaciones registradas.</p>';
+
+            document.getElementById('shared-task-content').innerHTML = `
+                <div class="bg-slate-50 px-6 py-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <span class="text-[11px] font-mono text-slate-500">${escapeHTML(task.id)}</span>
+                        <h2 class="text-lg font-extrabold text-[#0f2942] mt-0.5">${escapeHTML(task.title)}</h2>
+                        <p class="text-xs text-slate-600 font-medium mt-0.5">${escapeHTML(building.name)} • ${escapeHTML(building.address)} ${building.rut ? '(RUT ' + escapeHTML(building.rut) + ')' : ''}</p>
+                    </div>
+                    <div class="flex items-center gap-2">
+                        ${getStatusBadge(task.status)}
+                        ${getPriorityBadge(task.priority)}
+                    </div>
+                </div>
+
+                <div class="p-6 space-y-5 text-xs">
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-4 bg-slate-50/70 p-4 rounded-xl border border-slate-200/80">
+                        <div>
+                            <span class="text-slate-400 block">Empresa Ejecutora</span>
+                            <span class="font-bold text-slate-800 text-sm">${escapeHTML(task.company || 'Por definir')}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Responsable</span>
+                            <span class="font-bold text-slate-800 text-sm">${escapeHTML(task.responsible || 'Administración Andreu')}</span>
+                        </div>
+                        <div>
+                            <span class="text-slate-400 block">Presupuesto / Plazos</span>
+                            <span class="font-bold text-teal-700 text-sm">${formatCLP(task.cost)}</span>
+                            <span class="block text-[11px] text-slate-500">${escapeHTML(task.startDate || '-')} → ${escapeHTML(task.endDate || '-')}</span>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="font-bold text-slate-700 mb-1.5">Descripción Técnica</h3>
+                        <p class="text-slate-600 leading-relaxed bg-white p-3.5 rounded-xl border border-slate-200">${escapeHTML(task.description || 'Sin detalle técnico.')}</p>
+                        ${photosHtml}
+                    </div>
+
+                    <!-- Actualización Rápida desde Vista Compartida -->
+                    <div class="pt-4 border-t border-slate-200 space-y-3">
+                        <h3 class="font-bold text-[#0f2942]">Actualizar Estado o Agregar Nota de Seguimiento</h3>
+                        <div class="flex flex-wrap gap-2">
+                            <select id="shared-status-select" class="px-3 py-2 rounded-xl border border-slate-300 text-xs bg-white">
+                                <option value="Pendiente" ${task.status === 'Pendiente' ? 'selected' : ''}>Pendiente</option>
+                                <option value="En Ejecución" ${task.status === 'En Ejecución' ? 'selected' : ''}>En Ejecución</option>
+                                <option value="Urgente" ${task.status === 'Urgente' ? 'selected' : ''}>Urgente</option>
+                                <option value="Finalizado" ${task.status === 'Finalizado' ? 'selected' : ''}>Finalizado</option>
+                            </select>
+                            <input id="shared-comment-input" type="text" placeholder="Escribir observación o avance..."
+                                class="flex-1 min-w-[200px] px-3 py-2 rounded-xl border border-slate-300 text-xs">
+                            <button onclick="saveSharedTaskUpdate('${task.id}')"
+                                class="px-4 py-2 rounded-xl bg-[#0f2942] hover:bg-[#173b5e] text-white font-semibold text-xs transition">
+                                Guardar y Actualizar Enlace
+                            </button>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="font-bold text-slate-700 mb-2">Bitácora de Comentarios</h3>
+                        <div class="space-y-2">${commentsHtml}</div>
+                    </div>
+                </div>
+            `;
+        }
+
+        function saveSharedTaskUpdate(taskId) {
+            const newStatus = document.getElementById('shared-status-select').value;
+            const commentText = document.getElementById('shared-comment-input').value.trim();
+
+            let task = state.tasks.find(t => t.id === taskId);
+            if (!task) {
+                const params = new URLSearchParams(window.location.search);
+                task = decodeTaskPayload(params.get('data'));
+                if (task) state.tasks.unshift(task);
+            }
+            if (!task) return;
+
+            task.status = newStatus;
+            task.updatedAt = Date.now();
+            if (commentText) {
+                if (!Array.isArray(task.comments)) task.comments = [];
+                const now = new Date();
+                task.comments.push({
+                    author: 'Actualización Externa / Enlace',
+                    date: `${now.toISOString().split('T')[0]} ${now.toTimeString().slice(0, 5)}`,
+                    text: commentText
+                });
+            }
+
+            saveAllToLocalStorage();
+            syncTaskToCloud(task);
+
+            const updatedUrl = buildShareableTaskURL(task);
+            window.history.replaceState({}, '', updatedUrl);
+            renderSharedTaskCard(task);
+            showToast('Ficha actualizada y sincronizada en tiempo real', 'success');
+        }
+
+        function copyCurrentSharedLink() {
+            const params = new URLSearchParams(window.location.search);
+            const taskId = params.get('tarea');
+            const task = state.tasks.find(t => t.id === taskId);
+            const url = task ? buildShareableTaskURL(task) : window.location.href;
+            window.history.replaceState({}, '', url);
+            copyTextFallback(url);
+            showToast('Enlace actualizado copiado al portapapeles', 'success');
+        }
+
+        function exitSharedView() {
+            window.history.replaceState({}, '', window.location.pathname);
+            document.getElementById('shared-task-view').classList.add('hidden');
+            document.getElementById('shared-task-view').classList.remove('flex');
+            if (state.currentUser) {
+                enterAuthenticatedApp();
+            } else {
+                document.getElementById('login-view').classList.remove('hidden');
+            }
+        }
+
+        // =========================================================================
+        // 10. GESTIÓN DE EDIFICIOS (MODAL)
+        // =========================================================================
+        function openBuildingsModal() {
+            resetBuildingForm();
+            renderBuildingsModalList();
+            const modal = document.getElementById('buildings-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeBuildingsModal() {
+            const modal = document.getElementById('buildings-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function resetBuildingForm() {
+            document.getElementById('building-edit-id').value = '';
+            document.getElementById('building-form-title').textContent = 'Agregar Nuevo Edificio';
+            document.getElementById('building-name').value = '';
+            document.getElementById('building-address').value = '';
+            document.getElementById('building-rut').value = '';
+        }
+
+        function editBuildingInModal(id) {
+            const b = state.buildings.find(x => x.id === id);
+            if (!b) return;
+            document.getElementById('building-edit-id').value = b.id;
+            document.getElementById('building-form-title').textContent = 'Editar Edificio';
+            document.getElementById('building-name').value = b.name;
+            document.getElementById('building-address').value = b.address;
+            document.getElementById('building-rut').value = b.rut || '';
+        }
+
+        function saveBuildingForm(event) {
+            event.preventDefault();
+            const editId = document.getElementById('building-edit-id').value;
+            const name = document.getElementById('building-name').value.trim();
+            const address = document.getElementById('building-address').value.trim();
+            const rut = document.getElementById('building-rut').value.trim();
+
+            if (editId) {
+                const idx = state.buildings.findIndex(b => b.id === editId);
+                if (idx >= 0) {
+                    state.buildings[idx] = { ...state.buildings[idx], name, address, rut };
+                }
+            } else {
+                const newId = 'edif-' + Date.now();
+                state.buildings.push({ id: newId, name, address, rut });
+            }
+
+            saveAllToLocalStorage();
+            syncMetaToCloud();
+            resetBuildingForm();
+            renderBuildingsModalList();
+            refreshAuthenticatedUI();
+            showToast('Comunidad guardada correctamente', 'success');
+        }
+
+        function renderBuildingsModalList() {
+            const container = document.getElementById('buildings-list-container');
+            container.innerHTML = state.buildings.map(b => `
+                <div class="p-3.5 bg-white flex items-center justify-between gap-3 text-xs">
+                    <div>
+                        <p class="font-bold text-[#0f2942]">${escapeHTML(b.name)}</p>
+                        <p class="text-slate-500">${escapeHTML(b.address)} ${b.rut ? '• RUT ' + escapeHTML(b.rut) : ''}</p>
+                    </div>
+                    <button onclick="editBuildingInModal('${b.id}')"
+                        class="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold transition">
+                        Editar
+                    </button>
+                </div>
+            `).join('');
+        }
+
+        // =========================================================================
+        // 11. GESTIÓN DE USUARIOS Y ASIGNACIÓN DE EDIFICIOS (MODAL)
+        // =========================================================================
+        function openUsersModal() {
+            if (!isAdminUser()) {
+                showToast('Acceso exclusivo para Administrador General.', 'warning');
+                return;
+            }
+            resetUserForm();
+            renderUsersTable();
+            const modal = document.getElementById('users-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeUsersModal() {
+            const modal = document.getElementById('users-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function renderUserBuildingsCheckboxes(selectedIds = [], globalAccess = false) {
+            const container = document.getElementById('user-buildings-checkboxes');
+            container.innerHTML = state.buildings.map(b => {
+                const checked = globalAccess || selectedIds.includes(b.id);
+                return `
+                    <label class="flex items-center gap-2 p-2 rounded-lg border border-slate-200 bg-slate-50/60 text-xs cursor-pointer hover:bg-slate-100">
+                        <input type="checkbox" value="${b.id}" ${checked ? 'checked' : ''} ${globalAccess ? 'disabled' : ''}
+                            class="user-building-chk w-3.5 h-3.5 rounded text-teal-600">
+                        <span class="truncate font-medium text-slate-700">${escapeHTML(b.name)}</span>
+                    </label>
+                `;
+            }).join('');
+        }
+
+        function toggleUserBuildingsCheckboxes() {
+            const isGlobal = document.getElementById('user-global-access').checked;
+            document.querySelectorAll('.user-building-chk').forEach(chk => {
+                chk.disabled = isGlobal;
+                if (isGlobal) chk.checked = true;
+            });
+        }
+
+        function resetUserForm() {
+            document.getElementById('user-edit-id').value = '';
+            document.getElementById('user-form-title').textContent = 'Crear Nuevo Usuario y Asignar Edificios';
+            document.getElementById('user-fullname').value = '';
+            document.getElementById('user-username').value = '';
+            document.getElementById('user-password').value = '';
+            document.getElementById('user-role').value = 'Supervisor / Gestor';
+            document.getElementById('user-global-access').checked = false;
+            document.getElementById('user-active').checked = true;
+            renderUserBuildingsCheckboxes([], false);
+        }
+
+        function editUserInModal(userId) {
+            const u = state.users.find(x => x.id === userId);
+            if (!u) return;
+            document.getElementById('user-edit-id').value = u.id;
+            document.getElementById('user-form-title').textContent = `Editando Usuario: ${u.fullName}`;
+            document.getElementById('user-fullname').value = u.fullName;
+            document.getElementById('user-username').value = u.username;
+            document.getElementById('user-password').value = u.password;
+            document.getElementById('user-role').value = u.role;
+            document.getElementById('user-global-access').checked = Boolean(u.globalAccess);
+            document.getElementById('user-active').checked = u.active !== false;
+            renderUserBuildingsCheckboxes(u.buildingIds || [], Boolean(u.globalAccess));
+        }
+
+        function saveUserForm(event) {
+            event.preventDefault();
+            const editId = document.getElementById('user-edit-id').value;
+            const fullName = document.getElementById('user-fullname').value.trim();
+            const username = document.getElementById('user-username').value.trim();
+            const password = document.getElementById('user-password').value;
+            const role = document.getElementById('user-role').value;
+            const globalAccess = document.getElementById('user-global-access').checked;
+            const active = document.getElementById('user-active').checked;
+
+            const selectedBuildings = globalAccess
+                ? state.buildings.map(b => b.id)
+                : Array.from(document.querySelectorAll('.user-building-chk:checked')).map(c => c.value);
+
+            if (!globalAccess && selectedBuildings.length === 0) {
+                showToast('Seleccione al menos un edificio o marque Acceso Global.', 'warning');
+                return;
+            }
+
+            if (editId) {
+                const idx = state.users.findIndex(u => u.id === editId);
+                if (idx >= 0) {
+                    state.users[idx] = {
+                        ...state.users[idx],
+                        fullName, username, password, role, globalAccess, buildingIds: selectedBuildings, active
+                    };
+                }
+            } else {
+                if (state.users.some(u => u.username.toLowerCase() === username.toLowerCase())) {
+                    showToast('Ya existe un usuario con ese identificador.', 'error');
+                    return;
+                }
+                state.users.push({
+                    id: 'usr-' + Date.now(),
+                    fullName, username, password, role, globalAccess, buildingIds: selectedBuildings, active
+                });
+            }
+
+            saveAllToLocalStorage();
+            syncMetaToCloud();
+            resetUserForm();
+            renderUsersTable();
+            refreshAuthenticatedUI();
+            showToast('Usuario y asignación de edificios guardados', 'success');
+        }
+
+        function deleteUser(userId) {
+            if (userId === 'usr-admin' || (state.currentUser && state.currentUser.id === userId)) {
+                showToast('No puede eliminar el usuario administrador activo.', 'warning');
+                return;
+            }
+            state.users = state.users.filter(u => u.id !== userId);
+            saveAllToLocalStorage();
+            syncMetaToCloud();
+            renderUsersTable();
+            showToast('Usuario eliminado', 'info');
+        }
+
+        function renderUsersTable() {
+            const tbody = document.getElementById('users-table-body');
+            tbody.innerHTML = state.users.map(u => {
+                const assignedNames = u.globalAccess
+                    ? '<span class="px-2 py-0.5 rounded-full bg-teal-50 text-teal-700 font-semibold text-[10px]">Acceso Global (Todos)</span>'
+                    : (u.buildingIds || []).map(bid => {
+                        const b = state.buildings.find(x => x.id === bid);
+                        return b ? `<span class="inline-block mr-1 mb-1 px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px]">${escapeHTML(b.name)}</span>` : '';
+                    }).join('');
+
+                return `
+                    <tr>
+                        <td class="py-3 px-4">
+                            <p class="font-bold text-slate-800">${escapeHTML(u.fullName)}</p>
+                            <p class="text-[11px] text-slate-500">Usuario: <span class="font-mono">${escapeHTML(u.username)}</span> • Clave: <span class="font-mono">${escapeHTML(u.password)}</span></p>
+                        </td>
+                        <td class="py-3 px-4 font-medium text-slate-700">${escapeHTML(u.role)}</td>
+                        <td class="py-3 px-4 max-w-xs">${assignedNames}</td>
+                        <td class="py-3 px-4">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-semibold ${u.active !== false ? 'bg-emerald-50 text-emerald-700' : 'bg-red-50 text-red-700'}">
+                                ${u.active !== false ? 'Activo' : 'Inactivo'}
+                            </span>
+                        </td>
+                        <td class="py-3 px-4 text-right whitespace-nowrap space-x-1">
+                            <button onclick="editUserInModal('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold">Editar</button>
+                            ${u.id !== 'usr-admin' ? `<button onclick="deleteUser('${u.id}')" class="px-2.5 py-1.5 rounded-lg bg-red-50 hover:bg-red-100 text-red-600 font-semibold">Eliminar</button>` : ''}
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        // =========================================================================
+        // 12. TIMBRE INSTITUCIONAL OFICIAL Y EXPORTACIÓN EXCEL / PDF
+        // =========================================================================
+        function buildOfficialStampHTML() {
+            const top = escapeHTML(state.stamp.topText || 'ADMINISTRACIÓN DE EDIFICIOS');
+            const bottom = escapeHTML(state.stamp.bottomText || 'DOCUMENTO OFICIAL CONTROL INTERNO');
+            const today = new Date().toLocaleDateString('es-CL');
+
+            return `
+                <div style="border: 2.5px solid #0f2942; border-radius: 12px; padding: 10px 20px; display: inline-block; text-align: center; color: #0f2942; background: rgba(240,253,250,0.65); transform: rotate(-1.5deg);">
+                    <div style="font-size: 9px; font-weight: 800; letter-spacing: 1.5px; color: #0d9488; border-bottom: 1px solid #0f2942; padding-bottom: 3px; margin-bottom: 4px;">
+                        ${top}
+                    </div>
+                    <div style="font-size: 16px; font-weight: 900; letter-spacing: 1px; line-height: 1.1;">
+                        ANDREU
+                    </div>
+                    <div style="font-size: 9px; font-weight: 700; margin-top: 2px;">
+                        Asesoría y Administración Limitada
+                    </div>
+                    <div style="font-size: 8.5px; font-weight: 600; color: #334155; margin-top: 1px;">
+                        RUT 77.729.716-3 • Badajoz 100 Of. 523, Las Condes
+                    </div>
+                    <div style="font-size: 8px; font-weight: 800; letter-spacing: 1px; color: #0d9488; border-top: 1px solid #0f2942; padding-top: 3px; margin-top: 4px;">
+                        ${bottom} • ${today}
+                    </div>
+                </div>
+            `;
+        }
+
+        function openStampModal() {
+            document.getElementById('stamp-enabled').checked = state.stamp.enabled !== false;
+            document.getElementById('stamp-top-text').value = state.stamp.topText || DEFAULT_STAMP.topText;
+            document.getElementById('stamp-bottom-text').value = state.stamp.bottomText || DEFAULT_STAMP.bottomText;
+            updateStampPreview();
+            const modal = document.getElementById('stamp-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+        }
+
+        function closeStampModal() {
+            const modal = document.getElementById('stamp-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function updateStampPreview() {
+            state.stamp.enabled = document.getElementById('stamp-enabled').checked;
+            state.stamp.topText = document.getElementById('stamp-top-text').value;
+            state.stamp.bottomText = document.getElementById('stamp-bottom-text').value;
+            document.getElementById('stamp-preview-box').innerHTML = state.stamp.enabled
+                ? buildOfficialStampHTML()
+                : '<p class="text-xs text-slate-400 italic">Timbre desactivado para impresión</p>';
+        }
+
+        function saveStampConfig() {
+            updateStampPreview();
+            saveAllToLocalStorage();
+            syncMetaToCloud();
+            closeStampModal();
+            showToast('Configuración del timbre institucional guardada', 'success');
+        }
+
+        function exportToExcel() {
+            if (typeof XLSX === 'undefined') {
+                showToast('Librería Excel no disponible sin conexión.', 'error');
+                return;
+            }
+            const tasks = getFilteredTasks();
+            const wb = XLSX.utils.book_new();
+
+            const rows = tasks.map(t => {
+                const b = state.buildings.find(x => x.id === t.buildingId) || {};
+                return {
+                    'ID': t.id,
+                    'Edificio / Comunidad': b.name || '',
+                    'RUT Comunidad': b.rut || '',
+                    'Dirección': b.address || '',
+                    'Trabajo / Requerimiento': t.title,
+                    'Descripción': t.description || '',
+                    'Estado': t.status,
+                    'Prioridad': t.priority,
+                    'Empresa Ejecutora': t.company || '',
+                    'Responsable': t.responsible || '',
+                    'Presupuesto CLP': Number(t.cost) || 0,
+                    'Fecha Inicio': t.startDate || '',
+                    'Fecha Término': t.endDate || ''
+                };
+            });
+
+            const ws = XLSX.utils.json_to_sheet(rows);
+            XLSX.utils.book_append_sheet(wb, ws, 'Control_Trabajos');
+            const dateStr = new Date().toISOString().split('T')[0];
+            XLSX.writeFile(wb, `ANDREU_Matriz_Control_Trabajos_${dateStr}.xlsx`);
+            showToast('Archivo Excel (.xlsx) descargado correctamente', 'success');
+        }
+
+        function prepareAndPrintPDF() {
+            const tasks = getFilteredTasks();
+            const container = document.getElementById('print-report-container');
+            const today = new Date().toLocaleDateString('es-CL');
+            const totalBudget = tasks.reduce((acc, t) => acc + (Number(t.cost) || 0), 0);
+
+            const rowsHtml = tasks.map(t => {
+                const b = state.buildings.find(x => x.id === t.buildingId) || {};
+                return `
+                    <tr style="border-bottom: 1px solid #e2e8f0;">
+                        <td style="padding: 8px; font-weight: 700; color: #0f2942;">
+                            ${escapeHTML(b.name || '')}<br>
+                            <span style="font-size: 9px; font-weight: 400; color: #64748b;">${escapeHTML(b.address || '')} ${b.rut ? '• RUT ' + escapeHTML(b.rut) : ''}</span>
+                        </td>
+                        <td style="padding: 8px;">
+                            <strong>${escapeHTML(t.title)}</strong><br>
+                            <span style="font-size: 9.5px; color: #475569;">${escapeHTML(t.description || '')}</span>
+                        </td>
+                        <td style="padding: 8px;">${escapeHTML(t.company || '-')}<br><span style="font-size: 9px; color: #64748b;">${escapeHTML(t.responsible || '')}</span></td>
+                        <td style="padding: 8px; font-weight: 700;">${escapeHTML(t.status)}<br><span style="font-size: 9px; font-weight: 500;">Prioridad ${escapeHTML(t.priority)}</span></td>
+                        <td style="padding: 8px; text-align: right; font-weight: 700;">${formatCLP(t.cost)}<br><span style="font-size: 9px; font-weight: 400;">${escapeHTML(t.endDate || '-')}</span></td>
+                    </tr>
+                `;
+            }).join('');
+
+            container.innerHTML = `
+                <div style="font-family: Inter, sans-serif; color: #1e293b; padding: 10px;">
+                    <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 3px solid #0f2942; padding-bottom: 12px; margin-bottom: 16px;">
+                        <div>
+                            <div style="font-size: 20px; font-weight: 900; color: #0f2942;">ANDREU</div>
+                            <div style="font-size: 11px; font-weight: 700; color: #0d9488;">Asesoría y Administración Limitada • RUT 77.729.716-3</div>
+                            <div style="font-size: 10px; color: #64748b;">Badajoz 100 Of. 523, Las Condes, Santiago</div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 14px; font-weight: 800; color: #0f2942;">INFORME DE CONTROL DE MANTENCIONES Y OBRAS</div>
+                            <div style="font-size: 10px; color: #475569; margin-top: 2px;">Fecha de emisión: ${today} • Total registros: ${tasks.length} • Monto total: ${formatCLP(totalBudget)}</div>
+                        </div>
+                    </div>
+
+                    <table style="width: 100%; border-collapse: collapse; font-size: 10.5px;">
+                        <thead>
+                            <tr style="background: #0f2942; color: #ffffff; text-align: left;">
+                                <th style="padding: 8px;">Edificio / Comunidad</th>
+                                <th style="padding: 8px;">Requerimiento / Alcance</th>
+                                <th style="padding: 8px;">Empresa / Responsable</th>
+                                <th style="padding: 8px;">Estado / Prioridad</th>
+                                <th style="padding: 8px; text-align: right;">Presupuesto / Término</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+
+                    <div style="margin-top: 28px; display: flex; justify-content: flex-end; align-items: center;">
+                        ${state.stamp.enabled !== false ? buildOfficialStampHTML() : ''}
+                    </div>
+                </div>
+            `;
+
+            container.classList.remove('hidden');
+            setTimeout(() => {
+                window.print();
+                container.classList.add('hidden');
+            }, 150);
+        }
+
+        // =========================================================================
+        // 13. RESPALDO JSON PORTABLE (EXPORTAR / IMPORTAR)
+        // =========================================================================
+        function downloadBackupJSON() {
+            const payload = {
+                exportedAt: new Date().toISOString(),
+                entity: 'ANDREU Asesoría y Administración Limitada',
+                buildings: state.buildings,
+                tasks: state.tasks,
+                users: state.users,
+                stamp: state.stamp
+            };
+            const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `Respaldo_Portal_ANDREU_${new Date().toISOString().split('T')[0]}.json`;
+            a.click();
+            URL.revokeObjectURL(url);
+            showToast('Respaldo JSON descargado', 'success');
+        }
+
+        function importBackupJSON(event) {
+            const file = event.target.files && event.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = JSON.parse(e.target.result);
+                    if (Array.isArray(data.buildings)) state.buildings = data.buildings;
+                    if (Array.isArray(data.tasks)) state.tasks = data.tasks;
+                    if (Array.isArray(data.users)) state.users = data.users;
+                    if (data.stamp) state.stamp = { ...DEFAULT_STAMP, ...data.stamp };
+
+                    saveAllToLocalStorage();
+                    syncMetaToCloud();
+                    state.tasks.forEach(t => syncTaskToCloud(t));
+                    refreshAuthenticatedUI();
+                    showToast('Respaldo restaurado y sincronizado en la nube', 'success');
+                } catch (err) {
+                    showToast('El archivo JSON seleccionado no es válido.', 'error');
+                }
+            };
+            reader.readAsText(file);
+            event.target.value = '';
+        }
+
+        // =========================================================================
+        // 14. ARRANQUE INMEDIATO DE LA APLICACIÓN
+        // =========================================================================
+        function bootstrapApp() {
+            loadLocalData();
+
+            if (!checkSharedTaskRoute()) {
+                if (restoreSavedSession()) {
+                    enterAuthenticatedApp();
+                } else {
+                    document.getElementById('login-view').classList.remove('hidden');
+                }
+            }
+
+            // Conectar Firebase en segundo plano sin bloquear el renderizado inicial
+            initFirebaseSync();
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', bootstrapApp);
+        } else {
+            bootstrapApp();
+        }
+    </script>
+</body>
+</html>
